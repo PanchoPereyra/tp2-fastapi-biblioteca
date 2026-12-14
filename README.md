@@ -16,7 +16,7 @@ Está hecho con FastAPI, SQLModel y SQLite.
 ```text
 tp2-fastapi-biblioteca/
 ├── main.py                 # Inicia la API y registra las rutas
-├── database.py             # Configura la conexión con SQLite
+├── database.py             # Configura SQLite y entrega sesiones
 ├── models/                 # Modelos y datos de entrada y salida
 │   ├── autor.py
 │   ├── libro.py
@@ -24,19 +24,43 @@ tp2-fastapi-biblioteca/
 │   ├── prestamo.py
 │   ├── schemas.py
 │   └── socio.py
-├── routers/                # Rutas de la API
+├── repositories/           # Consultas y cambios en la base de datos
+│   ├── autores.py
+│   ├── libros.py
+│   ├── prestamos.py
+│   └── socios.py
+├── routers/                # Reciben las peticiones HTTP
 │   ├── autor.py
 │   ├── libro.py
 │   ├── prestamo.py
 │   └── socio.py
-├── services/
-│   └── prestamos.py        # Reglas para crear y devolver préstamos
+├── services/               # Reglas y validaciones de la aplicación
+│   ├── autores.py          # Validaciones y operaciones de autores
+│   ├── libros.py           # Validaciones y operaciones de libros
+│   ├── prestamos.py        # Reglas para crear y devolver préstamos
+│   └── socios.py           # Validaciones y operaciones de socios
 ├── tests/
 │   └── test_api.py         # Pruebas de la API y sus reglas
 ├── pyproject.toml          # Dependencias y configuración
 ├── uv.lock                 # Versiones exactas de las dependencias
 └── README.md
 ```
+
+## Cómo se organiza el código
+
+Cada parte tiene una tarea distinta:
+
+- **Routers:** reciben las peticiones y llaman a los services.
+- **Services:** revisan las reglas del sistema, por ejemplo, que un socio no
+  tenga más de tres préstamos activos.
+- **Repositories:** buscan, guardan, modifican y eliminan datos en la base.
+- **Models:** representan los datos que se guardan y se envían en las respuestas.
+- **`database.py`:** configura SQLite y proporciona la sesión que se usa para
+  trabajar con la base.
+
+Por ejemplo, al registrar un préstamo, el router recibe los datos, el service
+valida las reglas y el repository guarda el préstamo y actualiza el stock.
+Así, las consultas a la base quedan separadas de las reglas de la aplicación.
 
 ## Requisitos
 
@@ -130,7 +154,8 @@ vencimiento es 14 días después de la fecha del préstamo.
 | Si el recurso no existe. | `404` |
 | Si el ISBN o el email ya están registrados. | `409` |
 
-Las reglas de los préstamos están en `services/prestamos.py`.
+Las reglas de la aplicación están en `services/`. Las consultas y los cambios
+en la base de datos están en `repositories/`.
 
 ## Ejecutar los tests
 
@@ -145,12 +170,12 @@ uv run pytest
 Para ver la cobertura del código:
 
 ```powershell
-uv run pytest --cov=main --cov=routers --cov=services --cov=models --cov-report=term-missing
+uv run pytest --cov=main --cov=routers --cov=services --cov=repositories --cov=models --cov-report=term-missing
 ```
 
 El TP pide una cobertura de al menos el 80 %. Para que el comando también
 compruebe ese mínimo y termine con error si no se alcanza:
 
 ```powershell
-uv run pytest --cov=main --cov=routers --cov=services --cov=models --cov-report=term-missing --cov-fail-under=80
+uv run pytest --cov=main --cov=routers --cov=services --cov=repositories --cov=models --cov-report=term-missing --cov-fail-under=80
 ```

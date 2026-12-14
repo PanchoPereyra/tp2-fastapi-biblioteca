@@ -1,11 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session, select
+from fastapi import APIRouter, Depends
+from sqlmodel import Session
 
 from database import get_session
-from models.prestamo import Prestamo
 from models.schemas import PrestamoPublic
 from models.socio import Socio
+from services import socios as servicio_socios
 
 
 router = APIRouter(prefix="/socios", tags=["Socios"])
@@ -16,23 +15,12 @@ def crear_socio(
     socio: Socio,
     session: Session = Depends(get_session),
 ):
-    session.add(socio)
-    try:
-        session.commit()
-    except IntegrityError as error:
-        session.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="El email ya está registrado",
-        ) from error
-
-    session.refresh(socio)
-    return socio
+    return servicio_socios.crear_socio(socio, session)
 
 
 @router.get("/")
 def listar_socios(session: Session = Depends(get_session)):
-    return session.exec(select(Socio)).all()
+    return servicio_socios.listar_socios(session)
 
 
 @router.get("/{socio_id}")
@@ -40,10 +28,7 @@ def obtener_socio(
     socio_id: int,
     session: Session = Depends(get_session),
 ):
-    socio = session.get(Socio, socio_id)
-    if socio is None:
-        raise HTTPException(status_code=404, detail="Socio no encontrado")
-    return socio
+    return servicio_socios.obtener_socio(socio_id, session)
 
 
 @router.put("/{socio_id}")
@@ -52,25 +37,7 @@ def modificar_socio(
     datos: Socio,
     session: Session = Depends(get_session),
 ):
-    socio = session.get(Socio, socio_id)
-    if socio is None:
-        raise HTTPException(status_code=404, detail="Socio no encontrado")
-
-    socio.nombre = datos.nombre
-    socio.email = datos.email
-    socio.activo = datos.activo
-    session.add(socio)
-    try:
-        session.commit()
-    except IntegrityError as error:
-        session.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="El email ya está registrado",
-        ) from error
-
-    session.refresh(socio)
-    return socio
+    return servicio_socios.modificar_socio(socio_id, datos, session)
 
 
 @router.delete("/{socio_id}")
@@ -78,22 +45,7 @@ def eliminar_socio(
     socio_id: int,
     session: Session = Depends(get_session),
 ):
-    socio = session.get(Socio, socio_id)
-    if socio is None:
-        raise HTTPException(status_code=404, detail="Socio no encontrado")
-
-    prestamos = session.exec(
-        select(Prestamo).where(Prestamo.socio_id == socio_id)
-    ).all()
-    if prestamos:
-        raise HTTPException(
-            status_code=409,
-            detail="No se puede eliminar un socio con préstamos registrados",
-        )
-
-    session.delete(socio)
-    session.commit()
-    return {"mensaje": "Socio eliminado correctamente"}
+    return servicio_socios.eliminar_socio(socio_id, session)
 
 
 @router.get(
@@ -105,10 +57,8 @@ def listar_prestamos_socio(
     activos: bool = False,
     session: Session = Depends(get_session),
 ):
-    if session.get(Socio, socio_id) is None:
-        raise HTTPException(status_code=404, detail="Socio no encontrado")
-
-    consulta = select(Prestamo).where(Prestamo.socio_id == socio_id)
-    if activos:
-        consulta = consulta.where(Prestamo.fecha_devolucion.is_(None))
-    return session.exec(consulta).all()
+    return servicio_socios.listar_prestamos_socio(
+        socio_id,
+        activos,
+        session,
+    )

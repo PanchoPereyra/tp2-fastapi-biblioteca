@@ -1,16 +1,19 @@
 from datetime import date, timedelta
 
 from fastapi import HTTPException
-from sqlmodel import Session, select
+from sqlmodel import Session
 
 from models.libro import Libro
 from models.prestamo import Prestamo
 from models.schemas import PrestamoCreate
 from models.socio import Socio
+from repositories import libros as repositorio_libros
+from repositories import prestamos as repositorio_prestamos
+from repositories import socios as repositorio_socios
 
 
 def crear_prestamo(datos: PrestamoCreate, session: Session) -> Prestamo:
-    socio = session.get(Socio, datos.socio_id)
+    socio = repositorio_socios.obtener(datos.socio_id, session)
     if socio is None:
         raise HTTPException(status_code=404, detail="Socio no encontrado")
     if not socio.activo:
@@ -19,19 +22,18 @@ def crear_prestamo(datos: PrestamoCreate, session: Session) -> Prestamo:
             detail="Un socio inactivo no puede pedir préstamos",
         )
 
-    prestamos_activos = session.exec(
-        select(Prestamo).where(
-            Prestamo.socio_id == socio.id,
-            Prestamo.fecha_devolucion.is_(None),
-        )
-    ).all()
+    prestamos_activos = repositorio_prestamos.listar_por_socio(
+        socio.id,
+        True,
+        session,
+    )
     if len(prestamos_activos) >= 3:
         raise HTTPException(
             status_code=409,
             detail="El socio ya tiene 3 préstamos activos",
         )
 
-    libro = session.get(Libro, datos.libro_id)
+    libro = repositorio_libros.obtener(datos.libro_id, session)
     if libro is None:
         raise HTTPException(status_code=404, detail="Libro no encontrado")
     if libro.stock <= 0:
@@ -48,15 +50,11 @@ def crear_prestamo(datos: PrestamoCreate, session: Session) -> Prestamo:
         fecha_vencimiento=hoy + timedelta(days=14),
     )
     libro.stock -= 1
-    session.add(prestamo)
-    session.add(libro)
-    session.commit()
-    session.refresh(prestamo)
-    return prestamo
+    return repositorio_prestamos.guardar(prestamo, libro, session)
 
 
 def devolver_prestamo(prestamo_id: int, session: Session) -> Prestamo:
-    prestamo = session.get(Prestamo, prestamo_id)
+    prestamo = repositorio_prestamos.obtener(prestamo_id, session)
     if prestamo is None:
         raise HTTPException(status_code=404, detail="Préstamo no encontrado")
     if prestamo.fecha_devolucion is not None:
@@ -65,7 +63,7 @@ def devolver_prestamo(prestamo_id: int, session: Session) -> Prestamo:
             detail="El préstamo ya fue devuelto",
         )
 
-    libro = session.get(Libro, prestamo.libro_id)
+    libro = repositorio_libros.obtener(prestamo.libro_id, session)
     if libro is None:
         raise HTTPException(status_code=404, detail="Libro no encontrado")
 
@@ -75,8 +73,4 @@ def devolver_prestamo(prestamo_id: int, session: Session) -> Prestamo:
     prestamo.multa = 100 * dias_atraso
     libro.stock += 1
 
-    session.add(prestamo)
-    session.add(libro)
-    session.commit()
-    session.refresh(prestamo)
-    return prestamo
+    return repositorio_prestamos.guardar(prestamo, libro, session)
